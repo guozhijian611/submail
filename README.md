@@ -101,6 +101,7 @@ npm run dev
 - Web UI: `http://localhost:5173`
 - API: `http://localhost:8787`
 - Local database: `apps/api/data/submail.sqlite`
+- Updates: Settings → Online upgrade checks the latest GitHub release of `guozhijian611/submail`. It reports the version and the upgrade steps. It does not change the server.
 - Queue: in-memory by default; set `SUBMAIL_QUEUE_DRIVER=redis` and `SUBMAIL_REDIS_URL` to test Redis
 
 `npm run secure:local` creates an `apps/api/.env` file with mode `600` and a dedicated master key. If an older local database still uses the development key, the script backs it up and re-encrypts stored mailbox and integration credentials without printing secrets.

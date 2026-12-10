@@ -188,7 +188,21 @@ type AssistantResult = {
   text: string;
 };
 
-type SettingsTab = "mail" | "integrations" | "access";
+type SettingsTab = "mail" | "integrations" | "access" | "updates";
+type UpdateStatus = {
+  currentVersion: string;
+  latestVersion: string | null;
+  updateAvailable: boolean;
+  releaseName: string | null;
+  releaseNotes: string | null;
+  releaseUrl: string | null;
+  publishedAt: string | null;
+  repository: string;
+  checkedAt: string;
+  reachable: boolean;
+  error?: string;
+  upgradeSteps: string[];
+};
 type ActiveView = "mail" | "sync" | "attachments";
 
 type McpLog = {
@@ -327,6 +341,7 @@ type State = {
   isSettingsOpen: boolean;
   isAdvancedSearchOpen: boolean;
   settingsTab: SettingsTab;
+  updateStatus?: UpdateStatus;
   isSavedSearchDialogOpen: boolean;
   resettingAdmin?: Admin;
   attachmentPreview?: AttachmentPreview;
@@ -612,11 +627,12 @@ const folderLabels: Record<MailFolder, string> = {
   TRASH: "垃圾箱"
 };
 
-function Sidebar({ state, setState, navigate, onSync }: {
+function Sidebar({ state, setState, navigate, onSync, onCompose }: {
   state: State;
   setState: (value: Partial<State>) => void;
   navigate: (value: Partial<State>) => void;
   onSync: () => void;
+  onCompose: () => void;
 }) {
   const navItems: Array<{ folder: MailFolder; icon: React.ReactNode; count?: number }> = [
     { folder: "INBOX", icon: <Inbox size={16} />, count: state.inboxUnreadCount },
@@ -639,8 +655,13 @@ function Sidebar({ state, setState, navigate, onSync }: {
         </div>
       </div>
 
-      <button className="primaryAction" onClick={() => setState({ isAccountDialogOpen: true, editingAccount: undefined })}>
-        <Plus size={16} /> 添加邮箱
+      <button
+        className="primaryAction"
+        disabled={state.accounts.length === 0}
+        title={state.accounts.length === 0 ? "请先添加邮箱" : "写邮件"}
+        onClick={onCompose}
+      >
+        <MessageSquareText size={16} /> 写邮件
       </button>
 
       <nav className="navGroup">
@@ -666,7 +687,12 @@ function Sidebar({ state, setState, navigate, onSync }: {
       </nav>
 
       <div className="accountSection">
-        <div className="sectionTitle">邮箱账号</div>
+        <div className="sectionTitle sectionTitleRow">
+          <span>邮箱账号</span>
+          <button className="quietIcon" title="添加邮箱" onClick={() => setState({ isAccountDialogOpen: true, editingAccount: undefined })}>
+            <Plus size={16} />
+          </button>
+        </div>
         {state.accounts.map((account) => (
           <button
             className={`accountItem ${state.selectedAccountId === account.id ? "selected" : ""}`}
@@ -733,14 +759,6 @@ function Toolbar({
         </button>
         <button className="toolbarIcon" title="设置" onClick={() => setState({ isSettingsOpen: true })}><Settings size={18} /></button>
         <button className="toolbarIcon" title="退出登录" onClick={onLogout}><LogOut size={18} /></button>
-        <button
-          className="composeButton"
-          disabled={!hasAccounts}
-          title={hasAccounts ? "写邮件" : "请先添加邮箱"}
-          onClick={() => setState({ isComposerOpen: true, composerDraft: undefined, composerPrefill: undefined })}
-        >
-          <MessageSquareText size={17} /> 写邮件
-        </button>
       </div>
       {state.isAdvancedSearchOpen && hasAccounts && (
         <div className="searchFiltersPanel">
@@ -948,7 +966,7 @@ function FirstRunEmpty({ onAddAccount, onOpenIntegrations }: { onAddAccount: () 
   );
 }
 
-const virtualMessageRowHeight = 116;
+const virtualMessageRowHeight = 88;
 const virtualMessageOverscan = 3;
 
 function MessageList({
@@ -1006,24 +1024,29 @@ function MessageList({
         </div>
         <span>{state.busyText ?? "实时索引"}</span>
       </div>
-      <div className="messageBatchBar">
-        <label className="batchSelectAll">
-          <input type="checkbox" checked={allPageSelected} onChange={onTogglePageSelection} />
-          全选本页
-        </label>
-        <span>已选 {state.selectedMessageIds.length} 封</span>
-        {state.activeFolder === "INBOX" ? (
-          <button className="toolbarButton" disabled={state.inboxUnreadCount === 0 || markingAllRead} onClick={onMarkAllRead}>
-            <MailOpen size={15} /> {markingAllRead ? "正在全部标记…" : "收件箱全部已读"}
-          </button>
-        ) : null}
-        <button className="toolbarButton" disabled={state.selectedMessageIds.length === 0} onClick={onBulkRead}>
-          <MailOpen size={15} /> 批量已读
-        </button>
-        <button className="toolbarButton dangerButton" disabled={state.selectedMessageIds.length === 0} onClick={onBulkDelete}>
-          {state.activeFolder === "TRASH" ? <Inbox size={15} /> : <Trash2 size={15} />}
-          {state.activeFolder === "TRASH" ? "批量恢复" : "移入垃圾箱"}
-        </button>
+      <div className={`messageBatchBar ${state.selectedMessageIds.length === 0 ? "idle" : ""}`}>
+        {state.selectedMessageIds.length === 0 ? (
+          state.activeFolder === "INBOX" ? (
+            <button className="quietTextButton" disabled={state.inboxUnreadCount === 0 || markingAllRead} onClick={onMarkAllRead}>
+              <MailOpen size={15} /> {markingAllRead ? "正在全部标记…" : "全部已读"}
+            </button>
+          ) : <span />
+        ) : (
+          <>
+            <label className="batchSelectAll">
+              <input type="checkbox" checked={allPageSelected} onChange={onTogglePageSelection} />
+              全选本页
+            </label>
+            <span>已选 {state.selectedMessageIds.length} 封</span>
+            <button className="toolbarButton" onClick={onBulkRead}>
+              <MailOpen size={15} /> 批量已读
+            </button>
+            <button className="toolbarButton dangerButton" onClick={onBulkDelete}>
+              {state.activeFolder === "TRASH" ? <Inbox size={15} /> : <Trash2 size={15} />}
+              {state.activeFolder === "TRASH" ? "批量恢复" : "移入垃圾箱"}
+            </button>
+          </>
+        )}
       </div>
 
       <div className="virtualMessageViewport" ref={viewportRef} onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}>
@@ -1045,7 +1068,11 @@ function MessageList({
                   onClick={() => onSelectMessage(message)}
                 >
                   <div className="rowTop">
-                    <strong>{!message.is_read && <span className="unreadBadge">未读</span>}{message.is_starred ? "★ " : ""}{highlightTerms(message.sender_name || message.sender_email || "未知发件人", terms)}</strong>
+                    <strong>
+                      {!message.is_read && <span className="unreadDot" aria-label="未读" />}
+                      {message.is_starred && <Star className="starredMark" size={14} aria-label="星标" />}
+                      {highlightTerms(message.sender_name || message.sender_email || "未知发件人", terms)}
+                    </strong>
                     <time>{formatDate(message.sent_at)}</time>
                   </div>
                   <div className="rowSubject">{highlightTerms(message.subject, terms)}</div>
@@ -1322,17 +1349,22 @@ function Preview({
             )
           ) : (
             <>
-              <button className="toolbarButton" onClick={() => onReply(message)}><Reply size={16} /> 回复</button>
-              <button className="toolbarButton" onClick={() => onForward(message)}><Forward size={16} /> 转发</button>
-              <button className="toolbarButton" disabled={Boolean(assistantBusy)} onClick={() => onSummarize(message)}><Sparkles size={16} /> AI 总结</button>
-              <button className="toolbarButton" disabled={Boolean(assistantBusy)} onClick={() => onSuggestReply(message)}><MessageSquareText size={16} /> 推荐回信</button>
-              <button className="toolbarButton" disabled={Boolean(assistantBusy)} onClick={() => onTranslate(message)}><Languages size={16} /> 翻译</button>
-              <button className="toolbarButton" onClick={() => onUpdateMessageState(message, { isRead: !message.is_read })}>
-                <MailOpen size={16} /> {message.is_read ? "标为未读" : "标为已读"}
-              </button>
+              <button className="composeButton" onClick={() => onReply(message)}><Reply size={16} /> 回复</button>
+              <button className="toolbarIcon" title="转发" onClick={() => onForward(message)}><Forward size={18} /></button>
               <button className={`toolbarIcon ${message.is_starred ? "activeIcon" : ""}`} title={message.is_starred ? "取消星标" : "星标"} onClick={() => onUpdateMessageState(message, { isStarred: !message.is_starred })}>
                 <Star size={18} />
               </button>
+              <details className="actionMenu">
+                <summary className="toolbarButton">更多</summary>
+                <div className="actionMenuPanel">
+                  <button className="toolbarButton" disabled={Boolean(assistantBusy)} onClick={() => onSummarize(message)}><Sparkles size={16} /> AI 总结</button>
+                  <button className="toolbarButton" disabled={Boolean(assistantBusy)} onClick={() => onSuggestReply(message)}><MessageSquareText size={16} /> 推荐回信</button>
+                  <button className="toolbarButton" disabled={Boolean(assistantBusy)} onClick={() => onTranslate(message)}><Languages size={16} /> 翻译</button>
+                  <button className="toolbarButton" onClick={() => onUpdateMessageState(message, { isRead: !message.is_read })}>
+                    <MailOpen size={16} /> {message.is_read ? "标为未读" : "标为已读"}
+                  </button>
+                </div>
+              </details>
               {remoteSpecialFolder ? (
                 <span className="remoteDraftBadge" title="远端归档和垃圾箱目录当前只同步读取，避免本地状态与服务商目录冲突">远端目录 · 只读</span>
               ) : (
@@ -1407,6 +1439,56 @@ function Preview({
         </div>
       )}
     </section>
+  );
+}
+
+function UpdatePanel() {
+  const [status, setStatus] = React.useState<UpdateStatus | undefined>();
+  const [error, setError] = React.useState("");
+  const [loading, setLoading] = React.useState(false);
+
+  async function load() {
+    setLoading(true);
+    setError("");
+    try {
+      setStatus(await api<UpdateStatus>("/api/admin/updates"));
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "检查更新失败");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  React.useEffect(() => {
+    load().catch(() => undefined);
+  }, []);
+
+  return (
+    <div className="panel updatePanel">
+      <div className="panelTitle"><Download size={16} /> 在线升级</div>
+      <p>对照 GitHub 仓库 {status?.repository ?? "guozhijian611/submail"} 的最新正式发布。这里只告诉你有没有新版本，不会自己改服务器。</p>
+      {error && <p className="inlineNotice errorText" role="alert">{error}</p>}
+      {status && (
+        <div className="updateFacts">
+          <div><span>当前版本</span><strong>{status.currentVersion}</strong></div>
+          <div><span>最新发布</span><strong>{status.latestVersion ?? "还没有"}</strong></div>
+          <div><span>状态</span><strong>{status.updateAvailable ? "可以升级" : status.reachable ? "已是最新" : "暂时连不上"}</strong></div>
+        </div>
+      )}
+      {status?.error && <p className="inlineNotice">{status.error}</p>}
+      {status?.releaseNotes && <pre className="updateNotes">{status.releaseNotes}</pre>}
+      {status && (
+        <ol className="updateSteps">
+          {status.upgradeSteps.map((step) => <li key={step}>{step}</li>)}
+        </ol>
+      )}
+      <div className="buttonRow">
+        <button className="secondaryAction" onClick={() => load()} disabled={loading}>
+          <RefreshCw className={loading ? "spin" : undefined} size={15} /> {loading ? "正在检查" : "重新检查"}
+        </button>
+        {status?.releaseUrl && <a className="secondaryAction" href={status.releaseUrl} target="_blank" rel="noreferrer">打开发布页</a>}
+      </div>
+    </div>
   );
 }
 
@@ -1842,6 +1924,8 @@ function Inspector({
         </p>
       </div>
       </>}
+
+      {state.settingsTab === "updates" && <UpdatePanel />}
     </aside>
   );
 }
@@ -1905,7 +1989,7 @@ function SettingsDialog({
         <div className="settingsHeader">
           <div>
             <h2>设置</h2>
-            <p>邮箱同步、AI/翻译与 MCP 访问配置</p>
+            <p>邮箱同步、AI、访问权限和 GitHub 在线升级</p>
           </div>
           <button type="button" className="toolbarButton" onClick={onClose}>关闭</button>
         </div>
@@ -1913,7 +1997,8 @@ function SettingsDialog({
           {([
             ["mail", "邮箱与同步"],
             ["integrations", "AI 与翻译"],
-            ["access", "MCP 与管理员"]
+            ["access", "MCP 与管理员"],
+            ["updates", "在线升级"]
           ] as Array<[SettingsTab, string]>).map(([tab, label]) => (
             <button key={tab} type="button" className={state.settingsTab === tab ? "active" : ""} onClick={() => setState({ settingsTab: tab })}>{label}</button>
           ))}
@@ -3609,6 +3694,13 @@ function App() {
   }, [state.selectedAccountId, state.activeFolder, state.activeView, state.admin?.id]);
 
   React.useEffect(() => {
+    if (!state.admin) return;
+    api<UpdateStatus>("/api/admin/updates")
+      .then((updateStatus) => setState({ updateStatus }))
+      .catch(() => undefined);
+  }, [state.admin?.id]);
+
+  React.useEffect(() => {
     const notice = state.operationNotice;
     if (!notice || notice.tone === "loading") return;
     const timer = window.setTimeout(() => {
@@ -3629,8 +3721,19 @@ function App() {
 
   return (
     <main className="appShell">
-      <Sidebar state={state} setState={setState} navigate={clearMessageSelection} onSync={runAllSync} />
-      <div className="workspace">
+      <Sidebar
+        state={state}
+        setState={setState}
+        navigate={clearMessageSelection}
+        onSync={runAllSync}
+        onCompose={() => setState({ isComposerOpen: true, composerDraft: undefined, composerPrefill: undefined })}
+      />
+      <div className={`workspace ${state.updateStatus?.updateAvailable ? "hasUpdate" : ""}`}>
+        {state.updateStatus?.updateAvailable && (
+          <button className="updateBanner" onClick={() => setState({ isSettingsOpen: true, settingsTab: "updates" })}>
+            发现新版本 {state.updateStatus.latestVersion}，当前是 {state.updateStatus.currentVersion}。查看升级步骤
+          </button>
+        )}
         {state.activeView === "mail" ? (
           <Toolbar
             state={state}

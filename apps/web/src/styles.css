@@ -32,6 +32,25 @@ button:disabled {
   cursor: not-allowed;
 }
 
+button,
+.navItem,
+.accountItem,
+.messageRow,
+.quietIcon,
+.quietTextButton,
+.updateBanner {
+  transition: background-color .15s ease, color .15s ease, border-color .15s ease, box-shadow .15s ease;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible {
+  outline: 2px solid #14786c;
+  outline-offset: 2px;
+}
+
 .spin {
   animation: submail-spin 0.9s linear infinite;
 }
@@ -263,6 +282,11 @@ button:disabled {
   font-weight: 650;
 }
 
+.primaryAction:hover,
+.composeButton:hover {
+  background: #14685f;
+}
+
 .secondaryAction,
 .toolbarButton,
 .toolbarIcon {
@@ -290,6 +314,13 @@ button:disabled {
   grid-template-columns: 1fr 1fr;
   gap: 8px;
   margin-top: 10px;
+}
+
+.toolbarButton:hover,
+.secondaryAction:hover,
+.toolbarIcon:hover {
+  background: #f3f7f6;
+  border-color: #c9d6d3;
 }
 
 .toolbarIcon {
@@ -324,8 +355,15 @@ button:disabled {
   font-size: 14px;
 }
 
+.navItem:hover,
+.accountItem:hover {
+  background: #f3f7f6;
+}
+
 .navItem.active,
-.accountItem.selected {
+.accountItem.selected,
+.navItem.active:hover,
+.accountItem.selected:hover {
   color: #0d4f49;
   background: #e7f2f0;
 }
@@ -343,6 +381,43 @@ button:disabled {
   color: #7a8582;
   font-size: 12px;
   font-weight: 700;
+}
+
+.sectionTitleRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.quietIcon,
+.quietTextButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: #42504d;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+}
+
+.quietIcon {
+  width: 28px;
+  height: 28px;
+}
+
+.quietTextButton {
+  min-height: 32px;
+  padding: 0 8px;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.quietIcon:hover,
+.quietTextButton:hover {
+  background: #e7f2f0;
+  color: #0d4f49;
 }
 
 .managementTitle {
@@ -396,6 +471,27 @@ button:disabled {
   min-height: 0;
   min-width: 0;
   overflow: hidden;
+}
+
+.workspace.hasUpdate {
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+
+.updateBanner {
+  width: 100%;
+  min-height: 40px;
+  padding: 0 22px;
+  color: #0d4f49;
+  background: #e7f6f3;
+  border: 0;
+  border-bottom: 1px solid #d7ebe7;
+  text-align: left;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.updateBanner:hover {
+  background: #dff3ef;
 }
 
 .toolbar {
@@ -724,6 +820,12 @@ button:disabled {
   border-bottom: 1px solid #e6ecea;
 }
 
+.messageBatchBar.idle {
+  min-height: 36px;
+  padding: 4px 12px;
+  background: transparent;
+}
+
 .messageBatchBar > span {
   margin-right: auto;
   color: #66736f;
@@ -780,17 +882,22 @@ button:disabled {
 
 .messageRow {
   display: grid;
-  gap: 6px;
+  gap: 3px;
   width: 100%;
   height: 100%;
-  padding: 14px 16px;
+  padding: 10px 16px;
   background: #ffffff;
   border: 0;
   text-align: left;
   overflow: hidden;
 }
 
-.messageRow.selected {
+.messageRow:hover {
+  background: #f6faf9;
+}
+
+.messageRow.selected,
+.messageRow.selected:hover {
   background: #eff7f6;
 }
 
@@ -798,9 +905,27 @@ button:disabled {
   font-weight: 750;
 }
 
-.unreadBadge {
+.unreadBadge,
+.unreadDot {
   display: inline-block;
   margin-right: 6px;
+}
+
+.unreadDot {
+  width: 8px;
+  height: 8px;
+  background: #14786c;
+  border-radius: 999px;
+  vertical-align: 1px;
+}
+
+.starredMark {
+  margin-right: 4px;
+  color: #c4841d;
+  vertical-align: -2px;
+}
+
+.unreadBadge {
   padding: 1px 6px;
   color: #0d5f56;
   background: #dff2ee;
@@ -834,8 +959,81 @@ button:disabled {
   font-size: 13px;
   line-height: 1.45;
   overflow: hidden;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 1;
   -webkit-box-orient: vertical;
+}
+
+.actionMenu {
+  position: relative;
+}
+
+.actionMenu summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.actionMenu summary::-webkit-details-marker {
+  display: none;
+}
+
+.actionMenuPanel {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 8;
+  display: none;
+  gap: 6px;
+  min-width: 180px;
+  padding: 8px;
+  background: #ffffff;
+  border: 1px solid #e4ebe9;
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(22, 40, 36, 0.12);
+}
+
+.actionMenu[open] .actionMenuPanel {
+  display: grid;
+}
+
+.actionMenuPanel .toolbarButton {
+  justify-content: flex-start;
+}
+
+.updateFacts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.updateFacts div {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  background: #f6faf9;
+  border-radius: 12px;
+}
+
+.updateFacts span {
+  color: #66736f;
+  font-size: 12px;
+}
+
+.updateNotes,
+.updateSteps {
+  margin: 0 0 12px;
+  color: #24312e;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+.updateSteps {
+  padding-left: 18px;
+}
+
+.updatePanel a.secondaryAction {
+  text-decoration: none;
 }
 
 .messageRow mark {
