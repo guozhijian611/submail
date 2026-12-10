@@ -206,16 +206,22 @@ try {
                 logger.warn({ lockPath: runtimeLock.path }, "Runtime lock ownership changed; lock was not removed");
         }
     }
-    for (const signal of ["SIGINT", "SIGTERM"] as const) {
-        process.once(signal, () => {
-            shutdown(signal)
-                .then(() => process.exit(0))
-                .catch((error: unknown) => {
-                logger.error({ error }, "Submail API shutdown failed");
-                process.exit(1);
-            });
+    const stop = (signal: NodeJS.Signals) => {
+        shutdown(signal)
+            .then(() => process.exit(0))
+            .catch((error: unknown) => {
+            logger.error({ error }, "Submail API shutdown failed");
+            process.exit(1);
         });
+    };
+    for (const signal of ["SIGINT", "SIGTERM"] as const) {
+        process.once(signal, () => stop(signal));
     }
+    // Windows child.kill() ends the process immediately, so a parent can ask
+    // for the same cleanup by sending an IPC message: "shutdown".
+    process.on("message", (message: unknown) => {
+        if (message === "shutdown") stop("SIGTERM");
+    });
 }
 catch (error) {
     try {

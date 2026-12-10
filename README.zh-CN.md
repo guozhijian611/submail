@@ -93,6 +93,7 @@ npm run dev
 - Web：`http://localhost:5173`
 - API：`http://localhost:8787`
 - SQLite：`apps/api/data/submail.sqlite`
+- 在线升级：设置里的「在线升级」对照 GitHub 仓库 `guozhijian611/submail` 的最新正式发布。程序只提示，不自己改服务器。
 - 本地队列：默认 `memory`
 
 常用检查：
