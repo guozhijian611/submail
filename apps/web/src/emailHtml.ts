@@ -142,14 +142,14 @@ export function prepareEmailHtml(rawHtml: string, allowExternalResources: boolea
     : "default-src 'none'; img-src data:; media-src data:; font-src data:; style-src 'unsafe-inline'";
   const baseStyles = `
     :root { color-scheme: light; }
-    html, body { margin: 0; padding: 0; background: #fff; color: #2f3c39; }
-    body { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 15px; line-height: 1.7; overflow-wrap: anywhere; }
+    html, body { margin: 0; padding: 0; background: #fff; color: #1f2d2a; }
+    body { font-family: "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 14.5px; line-height: 1.75; overflow-wrap: anywhere; }
     img { max-width: 100% !important; height: auto !important; }
     table { max-width: 100% !important; }
     pre { white-space: pre-wrap; overflow-wrap: anywhere; }
-    a { color: #126b62; }
-    blockquote { margin-left: 0; padding-left: 14px; border-left: 3px solid #dce6e3; color: #596763; }
-    .submailRemoteImageBlocked { display: inline-block; min-width: 140px; min-height: 34px; padding: 6px; color: #71807c; background: #f4f7f6; border: 1px dashed #cdd9d6; }
+    a { color: #0f6b60; }
+    blockquote { margin-left: 0; padding-left: 14px; border-left: 3px solid #c4e0da; color: #52625e; }
+    .submailRemoteImageBlocked { display: inline-block; min-width: 140px; min-height: 34px; padding: 6px 10px; color: #647470; background: #f5f8f7; border: 1px dashed #c7d5d2; border-radius: 6px; font-size: 12px; }
   `;
   const measurementStyles = `
     html, body { min-height: 0 !important; height: auto !important; }
