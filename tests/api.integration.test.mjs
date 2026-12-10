@@ -25,10 +25,21 @@ async function freePort() {
   return port;
 }
 
+function childHasExited(child) {
+  return child.exitCode !== null || child.signalCode !== null;
+}
+
+async function stopChild(child) {
+  if (childHasExited(child)) return;
+  if (child.connected) child.send("shutdown");
+  else child.kill("SIGTERM");
+  if (!childHasExited(child)) await once(child, "exit");
+}
+
 async function waitForHealth(baseUrl, child) {
   const deadline = Date.now() + 15_000;
   while (Date.now() < deadline) {
-    if (child.exitCode !== null) throw new Error(`API exited early with code ${child.exitCode}`);
+    if (childHasExited(child)) throw new Error(`API exited early with code ${child.exitCode}`);
     try {
       const response = await fetch(`${baseUrl}/health`);
       if (response.ok) return;
@@ -144,14 +155,13 @@ test("production bootstrap, auth, secret storage and API key scopes", { timeout:
       SUBMAIL_DEMO_MODE: "false",
       NODE_TLS_REJECT_UNAUTHORIZED: "0"
     },
-    stdio: ["ignore", "pipe", "pipe"]
+    stdio: ["ipc", "pipe", "pipe"]
   });
   let output = "";
   child.stdout.on("data", (chunk) => { output += chunk.toString(); });
   child.stderr.on("data", (chunk) => { output += chunk.toString(); });
   t.after(async () => {
-    if (child.exitCode === null) child.kill("SIGTERM");
-    if (child.exitCode === null) await once(child, "exit");
+    await stopChild(child);
     await fs.rm(tempDir, { recursive: true, force: true });
     provider.close();
     await once(provider, "close");
@@ -961,8 +971,7 @@ test("production bootstrap, auth, secret storage and API key scopes", { timeout:
   assert.equal(identityCheckDb.prepare("SELECT COUNT(*) AS count FROM mailbox_sync_cursors WHERE account_id = ?").get(accountId).count, 0);
   identityCheckDb.close();
 
-  child.kill("SIGTERM");
-  await once(child, "exit");
+  await stopChild(child);
   const restartPort = await freePort();
   const restarted = spawn(process.execPath, ["--import", "tsx", "apps/api/src/server.ts"], {
     cwd: projectRoot,
@@ -978,7 +987,7 @@ test("production bootstrap, auth, secret storage and API key scopes", { timeout:
       SUBMAIL_DEMO_MODE: "false",
       NODE_TLS_REJECT_UNAUTHORIZED: "0"
     },
-    stdio: ["ignore", "pipe", "pipe"]
+    stdio: ["ipc", "pipe", "pipe"]
   });
   let restartOutput = "";
   restarted.stdout.on("data", (chunk) => { restartOutput += chunk.toString(); });
@@ -988,8 +997,7 @@ test("production bootstrap, auth, secret storage and API key scopes", { timeout:
   } catch (error) {
     throw new Error(`${error instanceof Error ? error.message : error}\n${restartOutput}`);
   }
-  restarted.kill("SIGTERM");
-  await once(restarted, "exit");
+  await stopChild(restarted);
 });
 
 test("production rejects public example secrets", { timeout: 10_000 }, async () => {

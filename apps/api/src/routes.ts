@@ -13,6 +13,7 @@ import { aiService, integrationSettingsRepo, translationService } from "./integr
 import { canonicalLanguageTag, detectEnglishText } from "./language.js";
 import { config } from "./config.js";
 import { db } from "./db.js";
+import { checkForUpdate } from "./updates.js";
 import { normalizeMailboxHost } from "./account-input.js";
 const logger = pino({ name: "submail-api-routes" });
 const apiKeyScopes = [
@@ -550,6 +551,9 @@ export function routes(): Router {
     }));
     router.get("/api/admin/mcp-logs", asyncHandler(async (req, res) => {
         res.json({ logs: await mcpLogRepo.list(req.query.limit ? Number(req.query.limit) : undefined) });
+    }));
+    router.get("/api/admin/updates", asyncHandler(async (_req, res) => {
+        res.json(await checkForUpdate());
     }));
     router.get("/api/admin/sync-settings", asyncHandler(async (_req, res) => {
         res.json({ settings: await syncSettingsRepo.get() });

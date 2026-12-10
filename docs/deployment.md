@@ -1,5 +1,21 @@
 # Submail 部署、MCP 与运维
 
+## 在线升级
+
+登录网页后，打开「设置 → 在线升级」。页面会请求 GitHub 仓库 `guozhijian611/submail` 的最新正式发布，并和当前程序版本对比。发现新版本时，收件页顶部会出现提示。
+
+这个检查不会登录 GitHub，也不会在服务器上执行命令。确认要升级时，先备份数据库和 `storage`，再在项目目录执行页面上给出的步骤，通常是：
+
+```bash
+git fetch --tags && git checkout vX.Y.Z
+./deploy.sh
+```
+
+可选环境变量：
+
+- `SUBMAIL_GITHUB_REPOSITORY`：默认 `guozhijian611/submail`，格式必须是 `owner/repo`。
+- `SUBMAIL_UPDATE_FEED_URL`：只给测试使用。正式环境留空，程序会访问 GitHub Releases API。
+
 ## 一键启动
 
 服务器需要 Docker Engine 和 `docker compose`。在项目根目录执行：

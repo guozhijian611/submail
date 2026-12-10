@@ -776,6 +776,30 @@ textarea:focus-visible {
   background: var(--bg-surface);
 }
 
+.workspace.hasUpdate {
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+
+.updateBanner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 18px;
+  color: var(--brand);
+  background: var(--brand-soft);
+  border: 0;
+  border-bottom: 1px solid var(--brand-border);
+  text-align: left;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.updateBanner:hover {
+  background: var(--brand-soft-hover);
+}
+
 .toolbar {
   display: grid;
   gap: 10px;
@@ -3102,7 +3126,7 @@ textarea:focus-visible {
 
 .settingsTabs {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 4px;
   padding: 4px;
   background: #eaeff0;
@@ -3143,8 +3167,63 @@ textarea:focus-visible {
 .settingsModal .scheduleSettingsPanel,
 .settingsModal .syncRunsPanel,
 .settingsModal .attachmentSettingsPanel,
-.settingsModal .emailDisplaySettingsPanel {
+.settingsModal .emailDisplaySettingsPanel,
+.settingsModal .updatePanel {
   grid-column: 1 / -1;
+}
+
+.updateFacts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 12px 0 14px;
+}
+
+.updateFacts div {
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.updateFacts span {
+  color: var(--ink-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.updateFacts strong {
+  color: var(--ink-primary);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.updateNotes {
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  color: var(--ink-secondary);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.updateSteps {
+  margin: 0 0 14px;
+  padding-left: 20px;
+  color: var(--ink-primary);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.updatePanel a.secondaryAction {
+  text-decoration: none;
 }
 
 .emailDisplaySettingsForm {
@@ -4154,8 +4233,13 @@ select {
   .settingsModal .scheduleSettingsPanel,
   .settingsModal .syncRunsPanel,
   .settingsModal .attachmentSettingsPanel,
-  .settingsModal .emailDisplaySettingsPanel {
+  .settingsModal .emailDisplaySettingsPanel,
+  .settingsModal .updatePanel {
     grid-column: auto;
+  }
+
+  .updateFacts {
+    grid-template-columns: 1fr;
   }
 
   .emailDisplaySettingsForm {

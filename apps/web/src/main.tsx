@@ -189,7 +189,21 @@ type AssistantResult = {
   text: string;
 };
 
-type SettingsTab = "mail" | "integrations" | "access";
+type SettingsTab = "mail" | "integrations" | "access" | "updates";
+type UpdateStatus = {
+  currentVersion: string;
+  latestVersion: string | null;
+  updateAvailable: boolean;
+  releaseName: string | null;
+  releaseNotes: string | null;
+  releaseUrl: string | null;
+  publishedAt: string | null;
+  repository: string;
+  checkedAt: string;
+  reachable: boolean;
+  error?: string;
+  upgradeSteps: string[];
+};
 type ActiveView = "mail" | "sync" | "attachments";
 
 type McpLog = {
@@ -328,6 +342,7 @@ type State = {
   isSettingsOpen: boolean;
   isAdvancedSearchOpen: boolean;
   settingsTab: SettingsTab;
+  updateStatus?: UpdateStatus;
   isSavedSearchDialogOpen: boolean;
   resettingAdmin?: Admin;
   attachmentPreview?: AttachmentPreview;
@@ -1584,6 +1599,56 @@ function Preview({
   );
 }
 
+function UpdatePanel() {
+  const [status, setStatus] = React.useState<UpdateStatus | undefined>();
+  const [error, setError] = React.useState("");
+  const [loading, setLoading] = React.useState(false);
+
+  async function load() {
+    setLoading(true);
+    setError("");
+    try {
+      setStatus(await api<UpdateStatus>("/api/admin/updates"));
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "检查更新失败");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  React.useEffect(() => {
+    load().catch(() => undefined);
+  }, []);
+
+  return (
+    <div className="panel updatePanel">
+      <div className="panelTitle"><Download size={16} /> 在线升级</div>
+      <p className="panelDescription">对照 GitHub 仓库 {status?.repository ?? "guozhijian611/submail"} 的最新正式发布。这里只告诉你有没有新版本，不会自己改服务器。</p>
+      {error && <p className="inlineNotice errorText" role="alert">{error}</p>}
+      {status && (
+        <div className="updateFacts">
+          <div><span>当前版本</span><strong>{status.currentVersion}</strong></div>
+          <div><span>最新发布</span><strong>{status.latestVersion ?? "还没有"}</strong></div>
+          <div><span>状态</span><strong className={status.updateAvailable ? "warnText" : status.reachable ? "okText" : ""}>{status.updateAvailable ? "可以升级" : status.reachable ? "已是最新" : "暂时连不上"}</strong></div>
+        </div>
+      )}
+      {status?.error && <p className="inlineNotice">{status.error}</p>}
+      {status?.releaseNotes && <pre className="updateNotes">{status.releaseNotes}</pre>}
+      {status && (
+        <ol className="updateSteps">
+          {status.upgradeSteps.map((step) => <li key={step}>{step}</li>)}
+        </ol>
+      )}
+      <div className="buttonRow">
+        <button className="secondaryAction" onClick={() => load()} disabled={loading}>
+          <RefreshCw className={loading ? "spin" : undefined} size={15} /> {loading ? "正在检查" : "重新检查"}
+        </button>
+        {status?.releaseUrl && <a className="secondaryAction" href={status.releaseUrl} target="_blank" rel="noreferrer">打开发布页</a>}
+      </div>
+    </div>
+  );
+}
+
 function Inspector({
   state,
   createMcpKey,
@@ -2018,6 +2083,8 @@ function Inspector({
         </p>
       </div>
       </>}
+
+      {state.settingsTab === "updates" && <UpdatePanel />}
     </aside>
   );
 }
@@ -2081,7 +2148,7 @@ function SettingsDialog({
         <div className="settingsHeader">
           <div>
             <h2>设置</h2>
-            <p>邮箱同步、AI/翻译与 MCP 访问配置</p>
+            <p>邮箱同步、AI、访问权限和 GitHub 在线升级</p>
           </div>
           <button type="button" className="ghostIconButton" aria-label="关闭设置" title="关闭" onClick={onClose}><X size={18} /></button>
         </div>
@@ -2089,7 +2156,8 @@ function SettingsDialog({
           {([
             ["mail", "邮箱与同步"],
             ["integrations", "AI 与翻译"],
-            ["access", "MCP 与管理员"]
+            ["access", "MCP 与管理员"],
+            ["updates", "在线升级"]
           ] as Array<[SettingsTab, string]>).map(([tab, label]) => (
             <button key={tab} type="button" className={state.settingsTab === tab ? "active" : ""} onClick={() => setState({ settingsTab: tab })}>{label}</button>
           ))}
@@ -3789,6 +3857,13 @@ function App() {
   }, [state.selectedAccountId, state.activeFolder, state.activeView, state.admin?.id]);
 
   React.useEffect(() => {
+    if (!state.admin) return;
+    api<UpdateStatus>("/api/admin/updates")
+      .then((updateStatus) => setState({ updateStatus }))
+      .catch(() => undefined);
+  }, [state.admin?.id]);
+
+  React.useEffect(() => {
     const notice = state.operationNotice;
     if (!notice || notice.tone === "loading") return;
     const timer = window.setTimeout(() => {
@@ -3810,7 +3885,12 @@ function App() {
   return (
     <main className="appShell">
       <Sidebar state={state} setState={setState} navigate={clearMessageSelection} onSync={runAllSync} />
-      <div className="workspace">
+      <div className={`workspace ${state.updateStatus?.updateAvailable ? "hasUpdate" : ""}`}>
+        {state.updateStatus?.updateAvailable && (
+          <button className="updateBanner" onClick={() => setState({ isSettingsOpen: true, settingsTab: "updates" })}>
+            <Sparkles size={14} /> 发现新版本 {state.updateStatus.latestVersion}（当前 {state.updateStatus.currentVersion}），点击查看升级步骤
+          </button>
+        )}
         {state.activeView === "mail" ? (
           <Toolbar
             state={state}
