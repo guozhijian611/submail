@@ -28,6 +28,7 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
+  SquarePen,
   Star,
   Trash2,
   UserPlus,
@@ -511,6 +512,47 @@ function formatSize(size: number) {
   return `${(size / 1024 / 1024).toFixed(1)} MB`;
 }
 
+const avatarPalettes: Array<{ bg: string; fg: string }> = [
+  { bg: "#e3f2ef", fg: "#0f645a" },
+  { bg: "#e6eef9", fg: "#28558c" },
+  { bg: "#f4ede2", fg: "#8a5a19" },
+  { bg: "#ece9f8", fg: "#533f94" },
+  { bg: "#f7e8eb", fg: "#9a3b52" },
+  { bg: "#e7f1ec", fg: "#266349" }
+];
+
+function senderInitials(name?: string | null, email?: string | null): string {
+  const source = (name?.trim() || email?.trim() || "?").replace(/^["'<]+|["'>]+$/g, "");
+  if (!source) return "?";
+  const firstChar = source[0];
+  if (/[\u4e00-\u9fff]/.test(firstChar)) return firstChar;
+  const parts = source.split(/[\s._-]+/).filter(Boolean);
+  if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+  return source.slice(0, 2).toUpperCase();
+}
+
+function SenderAvatar({ name, email, size = 38 }: { name?: string | null; email?: string | null; size?: number }) {
+  const key = (email || name || "submail").toLowerCase();
+  let hash = 0;
+  for (let index = 0; index < key.length; index += 1) hash = (hash * 31 + key.charCodeAt(index)) >>> 0;
+  const palette = avatarPalettes[hash % avatarPalettes.length];
+  return (
+    <span
+      className="senderAvatar"
+      aria-hidden="true"
+      style={{
+        width: size,
+        height: size,
+        fontSize: Math.max(11, Math.round(size * 0.36)),
+        backgroundColor: palette.bg,
+        color: palette.fg
+      }}
+    >
+      {senderInitials(name, email)}
+    </span>
+  );
+}
+
 function escapeRegExp(value: string) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -627,6 +669,8 @@ function Sidebar({ state, setState, navigate, onSync }: {
     { folder: "JUNK", icon: <CircleAlert size={16} /> },
     { folder: "TRASH", icon: <Trash2 size={16} /> }
   ];
+  const hasAccounts = state.accounts.length > 0;
+  const syncingAll = state.operationNotice?.key === "sync-all" && state.operationNotice.tone === "loading";
   return (
     <aside className="sidebar">
       <div className="brand">
@@ -639,50 +683,80 @@ function Sidebar({ state, setState, navigate, onSync }: {
         </div>
       </div>
 
-      <button className="primaryAction" onClick={() => setState({ isAccountDialogOpen: true, editingAccount: undefined })}>
-        <Plus size={16} /> 添加邮箱
-      </button>
+      {hasAccounts ? (
+        <button
+          className="primaryAction sidebarHeroAction"
+          onClick={() => setState({ isComposerOpen: true, composerDraft: undefined, composerPrefill: undefined })}
+        >
+          <SquarePen size={16} /> 写邮件
+        </button>
+      ) : (
+        <button
+          className="primaryAction sidebarHeroAction"
+          onClick={() => setState({ isAccountDialogOpen: true, editingAccount: undefined })}
+        >
+          <Plus size={16} /> 添加邮箱
+        </button>
+      )}
 
-      <nav className="navGroup">
+      <nav className="navGroup" aria-label="邮件文件夹">
         {navItems.map((item) => (
           <button
             className={`navItem ${state.activeView === "mail" && state.activeFolder === item.folder ? "active" : ""}`}
             key={item.folder}
             onClick={() => navigate({ activeView: "mail", activeFolder: item.folder, messagePage: 1, selectedMessageIds: [] })}
           >
-            {item.icon} {folderLabels[item.folder]} {item.count ? <span>{item.count}</span> : null}
+            {item.icon}
+            <span className="navLabel">{folderLabels[item.folder]}</span>
+            {item.count ? <span className="navBadge">{item.count}</span> : null}
           </button>
         ))}
       </nav>
 
-      <div className="sectionTitle managementTitle">管理</div>
-      <nav className="navGroup managementNav">
+      <div className="sectionHeader managementTitle">
+        <span className="sectionTitle">工作台</span>
+      </div>
+      <nav className="navGroup managementNav" aria-label="管理视图">
         <button className={`navItem ${state.activeView === "sync" ? "active" : ""}`} onClick={() => navigate({ activeView: "sync" })}>
-          <Activity size={16} /> 同步任务
+          <Activity size={16} /> <span className="navLabel">同步任务</span>
         </button>
         <button className={`navItem ${state.activeView === "attachments" ? "active" : ""}`} onClick={() => navigate({ activeView: "attachments" })}>
-          <Paperclip size={16} /> 附件管理
+          <Paperclip size={16} /> <span className="navLabel">附件管理</span>
         </button>
       </nav>
 
       <div className="accountSection">
-        <div className="sectionTitle">邮箱账号</div>
+        <div className="sectionHeader">
+          <span className="sectionTitle">邮箱账号</span>
+          <button
+            type="button"
+            className="sectionAddButton"
+            title="添加邮箱"
+            onClick={() => setState({ isAccountDialogOpen: true, editingAccount: undefined })}
+          >
+            <Plus size={13} /> 添加
+          </button>
+        </div>
         {state.accounts.map((account) => (
           <button
             className={`accountItem ${state.selectedAccountId === account.id ? "selected" : ""}`}
             key={account.id}
             onClick={() => navigate({ activeView: "mail", selectedAccountId: state.selectedAccountId === account.id ? undefined : account.id, messagePage: 1, selectedMessageIds: [] })}
           >
-            <MailProviderIcon email={account.email} size={24} />
-            <span>{account.display_name}</span>
-            <small>{account.email}</small>
+            <MailProviderIcon email={account.email} size={26} />
+            <span className="accountItemText">
+              <strong>{account.display_name}</strong>
+              <small>{account.email}</small>
+            </span>
           </button>
         ))}
       </div>
 
-      <button className="secondaryAction" onClick={onSync}>
-        <RefreshCw size={15} /> 同步邮箱
-      </button>
+      <div className="sidebarFooter">
+        <button className="secondaryAction sidebarSyncButton" onClick={onSync} disabled={syncingAll}>
+          <RefreshCw className={syncingAll ? "spin" : undefined} size={14} /> {syncingAll ? "同步中…" : "同步邮箱"}
+        </button>
+      </div>
     </aside>
   );
 }
@@ -707,40 +781,43 @@ function Toolbar({
   onLogout: () => void;
 }) {
   const hasAccounts = state.accounts.length > 0;
+  const hasActiveFilters = Boolean(state.searchSender || state.searchDateFrom || state.searchDateTo || state.searchHasAttachment);
   return (
     <header className="toolbar">
       <div className="toolbarMain">
         <div className="searchBox">
-          <Search size={17} />
+          <Search size={16} className="searchBoxIcon" />
           <input
             value={state.query}
-            placeholder={hasAccounts ? "搜索发件人、主题或正文" : "添加邮箱后可搜索邮件"}
+            placeholder={hasAccounts ? "搜索发件人、主题或正文…" : "添加邮箱后可搜索邮件"}
             disabled={!hasAccounts}
             onChange={(event) => setState({ query: event.target.value, activeSavedSearchId: undefined })}
             onKeyDown={(event) => {
               if (event.key === "Enter") onSearch();
             }}
           />
+          {state.query && hasAccounts && (
+            <button type="button" className="searchClearButton" title="清空搜索" onClick={onClearSearch}>
+              <X size={14} />
+            </button>
+          )}
+          <div className="searchBoxActions">
+            <button
+              type="button"
+              className={`searchInlineButton ${state.isAdvancedSearchOpen || hasActiveFilters ? "active" : ""}`}
+              onClick={() => setState({ isAdvancedSearchOpen: !state.isAdvancedSearchOpen })}
+              disabled={!hasAccounts}
+              aria-expanded={state.isAdvancedSearchOpen}
+            >
+              <SlidersHorizontal size={14} /> 筛选{hasActiveFilters ? <span className="filterActiveDot" /> : null}
+            </button>
+            <button type="button" className="searchSubmitButton" onClick={onSearch} disabled={!hasAccounts}>搜索</button>
+          </div>
         </div>
-        <button className="toolbarButton" onClick={onSearch} disabled={!hasAccounts}>搜索</button>
-        <button
-          className={`toolbarButton filterToggle ${state.isAdvancedSearchOpen ? "active" : ""}`}
-          onClick={() => setState({ isAdvancedSearchOpen: !state.isAdvancedSearchOpen })}
-          disabled={!hasAccounts}
-          aria-expanded={state.isAdvancedSearchOpen}
-        >
-          <SlidersHorizontal size={15} /> 筛选
-        </button>
-        <button className="toolbarIcon" title="设置" onClick={() => setState({ isSettingsOpen: true })}><Settings size={18} /></button>
-        <button className="toolbarIcon" title="退出登录" onClick={onLogout}><LogOut size={18} /></button>
-        <button
-          className="composeButton"
-          disabled={!hasAccounts}
-          title={hasAccounts ? "写邮件" : "请先添加邮箱"}
-          onClick={() => setState({ isComposerOpen: true, composerDraft: undefined, composerPrefill: undefined })}
-        >
-          <MessageSquareText size={17} /> 写邮件
-        </button>
+        <div className="toolbarUtilities">
+          <button className="ghostIconButton" title="设置" aria-label="设置" onClick={() => setState({ isSettingsOpen: true })}><Settings size={18} /></button>
+          <button className="ghostIconButton" title="退出登录" aria-label="退出登录" onClick={onLogout}><LogOut size={18} /></button>
+        </div>
       </div>
       {state.isAdvancedSearchOpen && hasAccounts && (
         <div className="searchFiltersPanel">
@@ -772,9 +849,9 @@ function ManagementToolbar({ title, description, onSettings, onLogout }: { title
         <strong>{title}</strong>
         <span>{description}</span>
       </div>
-      <div className="toolbarMain">
-        <button className="toolbarIcon" title="设置" onClick={onSettings}><Settings size={18} /></button>
-        <button className="toolbarIcon" title="退出登录" onClick={onLogout}><LogOut size={18} /></button>
+      <div className="toolbarUtilities">
+        <button className="ghostIconButton" title="设置" aria-label="设置" onClick={onSettings}><Settings size={18} /></button>
+        <button className="ghostIconButton" title="退出登录" aria-label="退出登录" onClick={onLogout}><LogOut size={18} /></button>
       </div>
     </header>
   );
@@ -858,9 +935,12 @@ function SyncRunsPage({ state, onFilterChange, onPageChange, onRunAll, onOpenDet
           {state.syncRuns.length === 0 && <p className="emptyText">暂无同步记录</p>}
           {state.syncRuns.map((run) => (
             <div className="syncRunPageRow" key={run.id}>
-              <div><strong>{syncRunStatusLabel(run.status)}</strong><span>{run.trigger_type} · {run.attempts} 次</span></div>
+              <div>
+                <span className={`statusBadge ${syncRunStatusClass(run.status)}`}>{syncRunStatusLabel(run.status)}</span>
+                <span>{syncRunTriggerLabel(run.trigger_type)} · {run.attempts} 次</span>
+              </div>
               <div><strong>{run.imported} 封</strong><span>{formatDate(run.started_at)}</span></div>
-              {run.error && <p>{run.error}</p>}
+              <div>{run.error ? <p className="syncRunInlineError">{run.error}</p> : <span className="mutedDash">—</span>}</div>
               <div className="rowActions">
                 <button className="accountAction" onClick={() => onOpenDetails(run)}><FileText size={14} /> 详情</button>
                 {run.status === "retry_scheduled" && <button className="accountAction danger" onClick={() => onCancel(run)} title="取消重试"><Trash2 size={14} /></button>}
@@ -948,8 +1028,8 @@ function FirstRunEmpty({ onAddAccount, onOpenIntegrations }: { onAddAccount: () 
   );
 }
 
-const virtualMessageRowHeight = 116;
-const virtualMessageOverscan = 3;
+const virtualMessageRowHeight = 104;
+const virtualMessageOverscan = 4;
 
 function MessageList({
   state,
@@ -997,64 +1077,99 @@ function MessageList({
     setScrollTop(0);
   }, [state.messagePage, state.activeFolder, state.selectedAccountId, state.query]);
 
+  const activeAccount = state.selectedAccountId
+    ? state.accounts.find((item) => item.id === state.selectedAccountId)
+    : undefined;
+  const hasSelection = state.selectedMessageIds.length > 0;
+
   return (
     <section className="messageList">
       <div className="listHeader">
-        <div>
+        <div className="listHeaderTitle">
           <h1>{state.query ? "搜索结果" : folderLabels[state.activeFolder]}</h1>
-          <p>共 {state.messageTotal} 封邮件，当前第 {state.messagePage} 页</p>
+          <span className="listCount">{state.messageTotal}</span>
+          {activeAccount && <span className="listScopeChip">{activeAccount.display_name}</span>}
         </div>
-        <span>{state.busyText ?? "实时索引"}</span>
+        {state.busyText && <span className="listBusyStatus">{state.busyText}</span>}
       </div>
-      <div className="messageBatchBar">
+      <div className={`messageBatchBar ${hasSelection ? "hasSelection" : ""}`}>
         <label className="batchSelectAll">
           <input type="checkbox" checked={allPageSelected} onChange={onTogglePageSelection} />
-          全选本页
+          <span>{hasSelection ? `已选 ${state.selectedMessageIds.length} 封` : "全选本页"}</span>
         </label>
-        <span>已选 {state.selectedMessageIds.length} 封</span>
-        {state.activeFolder === "INBOX" ? (
-          <button className="toolbarButton" disabled={state.inboxUnreadCount === 0 || markingAllRead} onClick={onMarkAllRead}>
-            <MailOpen size={15} /> {markingAllRead ? "正在全部标记…" : "收件箱全部已读"}
-          </button>
-        ) : null}
-        <button className="toolbarButton" disabled={state.selectedMessageIds.length === 0} onClick={onBulkRead}>
-          <MailOpen size={15} /> 批量已读
-        </button>
-        <button className="toolbarButton dangerButton" disabled={state.selectedMessageIds.length === 0} onClick={onBulkDelete}>
-          {state.activeFolder === "TRASH" ? <Inbox size={15} /> : <Trash2 size={15} />}
-          {state.activeFolder === "TRASH" ? "批量恢复" : "移入垃圾箱"}
-        </button>
+        <div className="batchActions">
+          {hasSelection ? (
+            <>
+              <button className="ghostButton" onClick={onBulkRead}>
+                <MailOpen size={14} /> 批量已读
+              </button>
+              <button className="ghostButton dangerButton" onClick={onBulkDelete}>
+                {state.activeFolder === "TRASH" ? <Inbox size={14} /> : <Trash2 size={14} />}
+                {state.activeFolder === "TRASH" ? "批量恢复" : "移入垃圾箱"}
+              </button>
+            </>
+          ) : state.activeFolder === "INBOX" && state.inboxUnreadCount > 0 ? (
+            <button
+              className="ghostButton"
+              disabled={markingAllRead}
+              title="将收件箱全部邮件标记为已读"
+              onClick={onMarkAllRead}
+            >
+              <MailOpen size={14} /> {markingAllRead ? "正在标记…" : "全部已读"}
+            </button>
+          ) : (
+            <span className="batchMetaHint">第 {state.messagePage} 页</span>
+          )}
+        </div>
       </div>
 
       <div className="virtualMessageViewport" ref={viewportRef} onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}>
-        <div className="virtualMessageCanvas" style={{ height: state.messages.length * virtualMessageRowHeight }}>
-          {visibleMessages.map((message, visibleIndex) => {
-            const index = firstVisibleIndex + visibleIndex;
-            return (
-              <div className="virtualMessageRow" key={message.id} style={{ height: virtualMessageRowHeight, transform: `translateY(${index * virtualMessageRowHeight}px)` }}>
-                <label className="messageSelect" title="选择邮件">
-                  <input
-                    type="checkbox"
-                    checked={selectedIds.has(message.id)}
-                    aria-label={`选择：${message.subject}`}
-                    onChange={() => onToggleSelection(message.id)}
-                  />
-                </label>
-                <button
-                  className={`messageRow ${state.selectedMessage?.id === message.id ? "selected" : ""} ${message.is_read ? "" : "unread"}`}
-                  onClick={() => onSelectMessage(message)}
+        {state.messages.length === 0 ? (
+          <div className="emptyListState">
+            <Inbox size={26} />
+            <strong>暂无邮件</strong>
+            <p>{state.query ? "没有找到匹配的邮件，试试更换关键词。" : "当前文件夹还是空的。"}</p>
+          </div>
+        ) : (
+          <div className="virtualMessageCanvas" style={{ height: state.messages.length * virtualMessageRowHeight }}>
+            {visibleMessages.map((message, visibleIndex) => {
+              const index = firstVisibleIndex + visibleIndex;
+              const isSelected = state.selectedMessage?.id === message.id;
+              const isChecked = selectedIds.has(message.id);
+              return (
+                <div
+                  className={`virtualMessageRow ${isSelected ? "selected" : ""} ${isChecked ? "checked" : ""} ${message.is_read ? "" : "unread"}`}
+                  key={message.id}
+                  style={{ height: virtualMessageRowHeight, transform: `translateY(${index * virtualMessageRowHeight}px)` }}
                 >
-                  <div className="rowTop">
-                    <strong>{!message.is_read && <span className="unreadBadge">未读</span>}{message.is_starred ? "★ " : ""}{highlightTerms(message.sender_name || message.sender_email || "未知发件人", terms)}</strong>
-                    <time>{formatDate(message.sent_at)}</time>
-                  </div>
-                  <div className="rowSubject">{highlightTerms(message.subject, terms)}</div>
-                  <p>{highlightTerms(message.snippet, terms)}</p>
-                </button>
-              </div>
-            );
-          })}
-        </div>
+                  <label className="messageSelect" title="选择邮件">
+                    <input
+                      type="checkbox"
+                      checked={isChecked}
+                      aria-label={`选择：${message.subject}`}
+                      onChange={() => onToggleSelection(message.id)}
+                    />
+                  </label>
+                  <button
+                    className={`messageRow ${isSelected ? "selected" : ""} ${message.is_read ? "" : "unread"}`}
+                    onClick={() => onSelectMessage(message)}
+                  >
+                    <div className="rowTop">
+                      <span className="rowSender">
+                        {!message.is_read && <span className="unreadDot" aria-label="未读" />}
+                        <strong>{highlightTerms(message.sender_name || message.sender_email || "未知发件人", terms)}</strong>
+                        {message.is_starred ? <Star size={12} className="rowStar" fill="currentColor" aria-label="已星标" /> : null}
+                      </span>
+                      <time>{formatDate(message.sent_at)}</time>
+                    </div>
+                    <div className="rowSubject">{highlightTerms(message.subject, terms)}</div>
+                    <p>{highlightTerms(message.snippet, terms)}</p>
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
       <Pagination page={state.messagePage} pageSize={state.messagePageSize} total={state.messageTotal} onChange={onPageChange} />
     </section>
@@ -1287,125 +1402,184 @@ function Preview({
   if (!message) {
     return (
       <section className="preview emptyPreview">
-        <Mail size={38} />
-        <h2>选择一封邮件</h2>
-        <p>在左侧列表中打开邮件，正文、来源账号和操作会显示在这里。</p>
+        <div className="emptyPreviewIcon"><Mail size={28} /></div>
+        <h2>选择一封邮件开始阅读</h2>
+        <p>从左侧列表点开邮件，即可查看完整正文、对话脉络，并使用 AI 总结与翻译。</p>
       </section>
     );
   }
   const account = accounts.find((item) => item.id === message.account_id);
   const remoteSpecialFolder = Boolean(message.remote_mailbox) && (message.folder === "Archive" || message.folder === "Trash");
   const originalEmailAttachments = attachments.filter((attachment) => attachment.content_type.split(";", 1)[0].toLowerCase() === "message/rfc822");
+  const senderDisplayName = message.folder === "Sent"
+    ? (message.sender_name || account?.display_name || "我")
+    : (message.sender_name?.trim() || message.sender_email || "未知发件人");
+  const senderEmailAddr = message.folder === "Sent"
+    ? (message.sender_email || account?.email || "")
+    : (message.sender_email || "");
+
   return (
     <section className="preview">
-      <div className="previewHeader">
-        <div>
-          <h2>{message.subject}</h2>
-          <p>{message.sender_name || message.sender_email} · {formatDate(message.sent_at)}</p>
-          <MessageAddressDetails message={message} account={account} />
-        </div>
-        <div className="previewActions">
-          {threadMessages.length > 1 && (
-            <button className={`toolbarButton ${conversationMode ? "active" : ""}`} onClick={onToggleConversation}>
-              <MessageSquareText size={16} /> {conversationMode ? "仅看当前邮件" : `展开对话 · ${threadMessages.length}`}
-            </button>
-          )}
+      <div className="previewToolbar">
+        <div className="previewToolbarGroup">
           {message.folder === "Drafts" ? (
             message.remote_mailbox ? (
               <span className="remoteDraftBadge" title="远端草稿同步为只读，避免本地编辑覆盖服务商版本">远端草稿 · 只读</span>
             ) : (
               <>
-                <button className="toolbarButton" onClick={() => onEditDraft(message)}><MessageSquareText size={16} /> 编辑</button>
-                <button className="composeButton" onClick={() => onSendDraft(message)}><Send size={16} /> 发送</button>
-                <button className="toolbarIcon" title="删除草稿" onClick={() => onDeleteDraft(message)}><Trash2 size={18} /></button>
+                <button className="ghostButton" onClick={() => onEditDraft(message)}><SquarePen size={15} /> 编辑</button>
+                <button className="composeButton compactPrimary" onClick={() => onSendDraft(message)}><Send size={14} /> 发送</button>
+                <button className="ghostIconButton dangerButton" title="删除草稿" aria-label="删除草稿" onClick={() => onDeleteDraft(message)}><Trash2 size={16} /></button>
               </>
             )
           ) : (
             <>
-              <button className="toolbarButton" onClick={() => onReply(message)}><Reply size={16} /> 回复</button>
-              <button className="toolbarButton" onClick={() => onForward(message)}><Forward size={16} /> 转发</button>
-              <button className="toolbarButton" disabled={Boolean(assistantBusy)} onClick={() => onSummarize(message)}><Sparkles size={16} /> AI 总结</button>
-              <button className="toolbarButton" disabled={Boolean(assistantBusy)} onClick={() => onSuggestReply(message)}><MessageSquareText size={16} /> 推荐回信</button>
-              <button className="toolbarButton" disabled={Boolean(assistantBusy)} onClick={() => onTranslate(message)}><Languages size={16} /> 翻译</button>
-              <button className="toolbarButton" onClick={() => onUpdateMessageState(message, { isRead: !message.is_read })}>
-                <MailOpen size={16} /> {message.is_read ? "标为未读" : "标为已读"}
-              </button>
-              <button className={`toolbarIcon ${message.is_starred ? "activeIcon" : ""}`} title={message.is_starred ? "取消星标" : "星标"} onClick={() => onUpdateMessageState(message, { isStarred: !message.is_starred })}>
-                <Star size={18} />
-              </button>
-              {remoteSpecialFolder ? (
-                <span className="remoteDraftBadge" title="远端归档和垃圾箱目录当前只同步读取，避免本地状态与服务商目录冲突">远端目录 · 只读</span>
-              ) : (
-                <>
-                  <button className="toolbarIcon" title={message.is_archived ? "移回收件箱" : "归档"} onClick={() => onUpdateMessageState(message, { isArchived: !message.is_archived })}>
-                    <Archive size={18} />
-                  </button>
-                  <button className="toolbarIcon" title={message.is_deleted ? "恢复" : "删除"} onClick={() => onUpdateMessageState(message, { isDeleted: !message.is_deleted })}>
-                    {message.is_deleted ? <Inbox size={18} /> : <Trash2 size={18} />}
-                  </button>
-                </>
+              <button className="tintedActionButton" onClick={() => onReply(message)}><Reply size={15} /> 回复</button>
+              <button className="ghostButton" onClick={() => onForward(message)}><Forward size={15} /> 转发</button>
+              {threadMessages.length > 1 && (
+                <button className={`ghostButton ${conversationMode ? "active" : ""}`} onClick={onToggleConversation}>
+                  <MessageSquareText size={15} /> {conversationMode ? "仅看当前" : `对话 · ${threadMessages.length}`}
+                </button>
               )}
+              <span className="toolbarDivider" aria-hidden="true" />
+              <button className="aiActionButton" disabled={Boolean(assistantBusy)} onClick={() => onSummarize(message)}><Sparkles size={14} /> AI 总结</button>
+              <button className="aiActionButton" disabled={Boolean(assistantBusy)} onClick={() => onSuggestReply(message)}><MessageSquareText size={14} /> 推荐回信</button>
+              <button className="aiActionButton" disabled={Boolean(assistantBusy)} onClick={() => onTranslate(message)}><Languages size={14} /> 翻译</button>
             </>
           )}
         </div>
-      </div>
-      {assistantBusy && <div className="assistantPanel loading"><Sparkles size={16} /> {assistantBusy}</div>}
-      {assistantError && <div className="assistantPanel error" role="alert">{assistantError}</div>}
-      {assistantResult?.messageId === message.id && (
-        <div className="assistantPanel result">
-          <div className="assistantPanelHeader">
-            <strong>{assistantResult.title}</strong>
-            {assistantResult.kind === "reply" && (
-              <button className="composeButton" onClick={() => onUseSuggestedReply(message, assistantResult.text)}>带入回复编辑器</button>
+
+        {message.folder !== "Drafts" && (
+          <div className="previewToolbarUtilities">
+            <button
+              className="ghostIconButton"
+              title={message.is_read ? "标为未读" : "标为已读"}
+              aria-label={message.is_read ? "标为未读" : "标为已读"}
+              onClick={() => onUpdateMessageState(message, { isRead: !message.is_read })}
+            >
+              {message.is_read ? <Mail size={16} /> : <MailOpen size={16} />}
+            </button>
+            <button
+              className={`ghostIconButton ${message.is_starred ? "activeStarIcon" : ""}`}
+              title={message.is_starred ? "取消星标" : "星标"}
+              aria-label={message.is_starred ? "取消星标" : "星标"}
+              onClick={() => onUpdateMessageState(message, { isStarred: !message.is_starred })}
+            >
+              <Star size={16} fill={message.is_starred ? "currentColor" : "none"} />
+            </button>
+            {remoteSpecialFolder ? (
+              <span className="remoteDraftBadge" title="远端归档和垃圾箱目录当前只同步读取，避免本地状态与服务商目录冲突">远端目录 · 只读</span>
+            ) : (
+              <>
+                <button
+                  className="ghostIconButton"
+                  title={message.is_archived ? "移回收件箱" : "归档"}
+                  aria-label={message.is_archived ? "移回收件箱" : "归档"}
+                  onClick={() => onUpdateMessageState(message, { isArchived: !message.is_archived })}
+                >
+                  <Archive size={16} />
+                </button>
+                <button
+                  className="ghostIconButton dangerButton"
+                  title={message.is_deleted ? "恢复" : "删除"}
+                  aria-label={message.is_deleted ? "恢复" : "删除"}
+                  onClick={() => onUpdateMessageState(message, { isDeleted: !message.is_deleted })}
+                >
+                  {message.is_deleted ? <Inbox size={16} /> : <Trash2 size={16} />}
+                </button>
+              </>
             )}
           </div>
-          <pre>{assistantResult.text}</pre>
-        </div>
-      )}
-      {threadMessages.length > 1 && (
-        <div className="conversationToolbar">
-          <div><MessageSquareText size={17} /><span><strong>邮件对话</strong><small>按邮件线程与同一往来联系人聚合，共 {threadMessages.length} 封</small></span></div>
-          <button className="secondaryAction" onClick={onToggleConversation}>{conversationMode ? "收起其他邮件" : "展开完整对话"}</button>
-        </div>
-      )}
-      {conversationMode && threadMessages.length > 1 ? (
-        <div className="conversationThread">
-          {threadMessages.map((threadMessage) => {
-            const threadAccount = accounts.find((item) => item.id === threadMessage.account_id);
-            return (
-              <article className={`conversationMessage ${threadMessage.folder === "Sent" ? "outgoing" : "incoming"} ${threadMessage.id === message.id ? "current" : ""}`} key={threadMessage.id}>
-                <header><strong>{threadMessage.folder === "Sent" ? "已发送" : "已接收"}</strong><time>{formatDate(threadMessage.sent_at)}</time></header>
-                <h3>{threadMessage.subject}</h3>
-                <MessageAddressDetails message={threadMessage} account={threadAccount} />
-                <EmailBody key={threadMessage.id} message={threadMessage} compact loadExternalResourcesByDefault={loadExternalResourcesByDefault} />
-              </article>
-            );
-          })}
-        </div>
-      ) : (
-        <EmailBody key={message.id} message={message} loadExternalResourcesByDefault={loadExternalResourcesByDefault} />
-      )}
-      {originalEmailAttachments.map((attachment) => (
-        <section className="inlineOriginalEmail" key={attachment.id}>
-          <div><strong>原始邮件自动预览</strong><span>{attachmentDisplayName(attachment)}</span></div>
-          <AttachmentViewerSurface attachment={attachment} compact />
-        </section>
-      ))}
-      {attachments.length > 0 && (
-        <div className="attachmentStrip">
-          <h3>附件</h3>
-          {attachments.map((attachment) => (
-            <div className="attachmentItemRow" key={attachment.id}>
-              <button className="attachmentItem" onClick={() => onPreviewAttachment(attachment)}>
-                <FileText size={15} />
-                <span>{attachmentDisplayName(attachment)}</span>
-                <small>{attachmentKindLabel(attachment)} · {formatSize(attachment.size)}</small>
-              </button>
-              <button className="rowAction" onClick={() => onDownloadAttachment(attachment)} title="下载附件"><Download size={14} /></button>
+        )}
+      </div>
+
+      <div className="previewScrollBody">
+        <header className="previewHeader">
+          <h2>{message.subject || "(无主题)"}</h2>
+          <div className="previewSenderCard">
+            <SenderAvatar name={senderDisplayName} email={senderEmailAddr} size={40} />
+            <div className="previewSenderMain">
+              <div className="previewSenderLine">
+                <strong>{senderDisplayName}</strong>
+                {senderEmailAddr && senderEmailAddr !== senderDisplayName && <span className="previewSenderEmail">&lt;{senderEmailAddr}&gt;</span>}
+                <time>{formatDate(message.sent_at)}</time>
+              </div>
+              <div className="previewMetaLine">
+                <span>收件人：{messageRecipientLabel(message)}</span>
+                {account && <span className="previewAccountPill">{account.display_name} · {account.email}</span>}
+              </div>
             </div>
-          ))}
-        </div>
-      )}
+          </div>
+        </header>
+
+        {assistantBusy && <div className="assistantPanel loading"><Sparkles size={15} className="spin" /> {assistantBusy}</div>}
+        {assistantError && <div className="assistantPanel error" role="alert"><CircleAlert size={15} /> {assistantError}</div>}
+        {assistantResult?.messageId === message.id && (
+          <div className="assistantPanel result">
+            <div className="assistantPanelHeader">
+              <strong><Sparkles size={14} /> {assistantResult.title}</strong>
+              {assistantResult.kind === "reply" && (
+                <button className="composeButton compactPrimary" onClick={() => onUseSuggestedReply(message, assistantResult.text)}>带入回复编辑器</button>
+              )}
+            </div>
+            <pre>{assistantResult.text}</pre>
+          </div>
+        )}
+        {threadMessages.length > 1 && (
+          <div className="conversationToolbar">
+            <div><MessageSquareText size={16} /><span><strong>邮件对话</strong><small>按邮件线程与同一往来联系人聚合，共 {threadMessages.length} 封</small></span></div>
+            <button className="secondaryAction" onClick={onToggleConversation}>{conversationMode ? "收起其他邮件" : "展开完整对话"}</button>
+          </div>
+        )}
+        {conversationMode && threadMessages.length > 1 ? (
+          <div className="conversationThread">
+            {threadMessages.map((threadMessage) => {
+              const threadAccount = accounts.find((item) => item.id === threadMessage.account_id);
+              return (
+                <article className={`conversationMessage ${threadMessage.folder === "Sent" ? "outgoing" : "incoming"} ${threadMessage.id === message.id ? "current" : ""}`} key={threadMessage.id}>
+                  <header>
+                    <div className="conversationMessageAuthor">
+                      <SenderAvatar name={threadMessage.sender_name || threadAccount?.display_name} email={threadMessage.sender_email || threadAccount?.email} size={28} />
+                      <strong>{threadMessage.folder === "Sent" ? "已发送" : (threadMessage.sender_name || threadMessage.sender_email || "已接收")}</strong>
+                    </div>
+                    <time>{formatDate(threadMessage.sent_at)}</time>
+                  </header>
+                  <h3>{threadMessage.subject}</h3>
+                  <MessageAddressDetails message={threadMessage} account={threadAccount} />
+                  <EmailBody key={threadMessage.id} message={threadMessage} compact loadExternalResourcesByDefault={loadExternalResourcesByDefault} />
+                </article>
+              );
+            })}
+          </div>
+        ) : (
+          <EmailBody key={message.id} message={message} loadExternalResourcesByDefault={loadExternalResourcesByDefault} />
+        )}
+        {originalEmailAttachments.map((attachment) => (
+          <section className="inlineOriginalEmail" key={attachment.id}>
+            <div><strong>原始邮件自动预览</strong><span>{attachmentDisplayName(attachment)}</span></div>
+            <AttachmentViewerSurface attachment={attachment} compact />
+          </section>
+        ))}
+        {attachments.length > 0 && (
+          <div className="attachmentStrip">
+            <h3><Paperclip size={14} /> 附件 ({attachments.length})</h3>
+            <div className="attachmentGrid">
+              {attachments.map((attachment) => (
+                <div className="attachmentItemRow" key={attachment.id}>
+                  <button className="attachmentItem" onClick={() => onPreviewAttachment(attachment)}>
+                    <span className="attachmentFileIcon"><FileText size={16} /></span>
+                    <span className="attachmentFileInfo">
+                      <strong>{attachmentDisplayName(attachment)}</strong>
+                      <small>{attachmentKindLabel(attachment)} · {formatSize(attachment.size)}</small>
+                    </span>
+                  </button>
+                  <button className="ghostIconButton" onClick={() => onDownloadAttachment(attachment)} title="下载附件" aria-label="下载附件"><Download size={15} /></button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
     </section>
   );
 }
@@ -1747,12 +1921,14 @@ function Inspector({
           <code>POST {sendApiEndpoint}</code>
           <small>请求头：<code>Authorization: Bearer sk_submail_xxx</code></small>
         </div>
-        {mcpToolNames.map((tool) => (
-          <div className="toolRow" key={tool}>
-            <Sparkles size={14} />
-            <code>{tool}</code>
-          </div>
-        ))}
+        <div className="toolChipGrid">
+          {mcpToolNames.map((tool) => (
+            <span className="toolChip" key={tool}>
+              <Sparkles size={12} />
+              <code>{tool}</code>
+            </span>
+          ))}
+        </div>
       </div>
 
       <div className="panel">
@@ -1907,7 +2083,7 @@ function SettingsDialog({
             <h2>设置</h2>
             <p>邮箱同步、AI/翻译与 MCP 访问配置</p>
           </div>
-          <button type="button" className="toolbarButton" onClick={onClose}>关闭</button>
+          <button type="button" className="ghostIconButton" aria-label="关闭设置" title="关闭" onClick={onClose}><X size={18} /></button>
         </div>
         <nav className="settingsTabs" aria-label="设置分组">
           {([
@@ -2092,11 +2268,12 @@ function AccountDialog({ account, onClose, onCreated }: { account?: Account; onC
   return (
     <div className="modalLayer">
       <form className="modal accountModal" onSubmit={submit}>
-        <div className="accountModalHeader">
+        <div className="accountModalHeader modalTitleBar">
           <div>
             <h2>{account ? "编辑邮箱" : "添加邮箱"}</h2>
             <p>建议使用邮箱服务商提供的客户端授权码，不要填写网页登录密码。</p>
           </div>
+          <button type="button" className="ghostIconButton" aria-label="关闭" title="关闭" disabled={busy} onClick={onClose}><X size={18} /></button>
         </div>
         <div className="formGrid">
           <div className="formSectionTitle">账号信息</div>
@@ -2414,7 +2591,10 @@ function Composer({
   return (
     <div className="modalLayer">
       <form className="modal composer" onSubmit={submit}>
-        <h2>{draft ? "编辑草稿" : "写邮件"}</h2>
+        <div className="modalTitleBar">
+          <h2>{draft ? "编辑草稿" : "写邮件"}</h2>
+          <button type="button" className="ghostIconButton" aria-label="关闭写邮件窗口" title="关闭" disabled={sending} onClick={onClose}><X size={18} /></button>
+        </div>
         <label>发信身份
           <select name="identity" required defaultValue={defaultIdentity}>
             {identities.map((identity) => <option key={identity.value} value={identity.value}>{identity.label}</option>)}
@@ -2427,11 +2607,11 @@ function Composer({
             <strong><Sparkles size={16} /> AI 生成邮件</strong>
             <small>生成结果只会填入主题和正文，不会自动发送。</small>
           </div>
-          <textarea rows={3} value={aiPrompt} onChange={(event) => setAiPrompt(event.target.value)} placeholder="例如：写一封简洁的项目进度确认邮件，语气专业" />
+          <textarea rows={2} value={aiPrompt} onChange={(event) => setAiPrompt(event.target.value)} placeholder="例如：写一封简洁的项目进度确认邮件，语气专业" />
           <button type="button" className="secondaryAction" disabled={aiBusy} onClick={generateWithAi}>{aiBusy ? "正在生成" : "生成并填入"}</button>
         </div>
         <label>主题<input name="subject" required value={subject} onChange={(event) => setSubject(event.target.value)} /></label>
-        <label>正文<textarea name="text" rows={8} required value={text} onChange={(event) => setText(event.target.value)} /></label>
+        <label>正文<textarea name="text" rows={6} required value={text} onChange={(event) => setText(event.target.value)} /></label>
         <label className="customFileField">
           <span>附件</span>
           <span className="customFilePicker"><Paperclip size={16} /> 选择附件</span>
