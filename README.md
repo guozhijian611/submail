@@ -101,6 +101,15 @@ docker compose up -d --build
 
 That uses SQLite, the bundled Redis queue, and the gateway at `http://127.0.0.1:8080`. Keep the same `SUBMAIL_SECRET`. Changing it later cannot read data already encrypted with the old key. `./deploy.sh` remains the path that also offers bundled or external MySQL.
 
+To deploy with the prebuilt GitHub Container Registry images, set up `.env` as above, then use these commands in place of the local build:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.images.yml pull
+docker compose -f docker-compose.yml -f docker-compose.images.yml up -d --no-build
+```
+
+Set `SUBMAIL_IMAGE_TAG` in `.env` to a published Git commit SHA to pin all three application images to the same build. The default tag is `latest`. If the packages require authentication, sign in to `ghcr.io` with an account that has read access before pulling.
+
 The gateway binds to `127.0.0.1:8080` by default. Put Caddy, Nginx, Traefik, or a load balancer with HTTPS in front of it before exposing Submail to the internet.
 
 See the full [deployment and operations guide](docs/deployment.md) for first-admin setup, database modes, backup/restore, and upgrades.
