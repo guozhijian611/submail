@@ -2,6 +2,13 @@
 
 All notable changes to Submail are documented here.
 
+## [Unreleased]
+
+- README now includes a copy-paste Docker Compose command for a SQLite deployment. It writes a new master key into `.env` and does not publish a single-container image.
+- SQLite writes now wait in one in-process queue, take the write lock at the start of a transaction, and retry when the database is busy. Overlapping sync jobs and a second database handle no longer fail with a race lock.
+- Settings can check the GitHub repository `guozhijian611/submail` for a newer release and show the upgrade steps. The app does not change the server by itself.
+- The inbox shell uses one primary Compose action, quieter message rows, and a shorter reading toolbar.
+
 ## [0.1.0] - 2026-07-10
 
 Initial public release.

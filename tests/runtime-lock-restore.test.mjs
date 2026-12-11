@@ -34,8 +34,14 @@ function spawnApi({ databasePath, storagePath, port, breakStale = false }) {
       SUBMAIL_SECRET: "runtime-lock-test-secret",
       SUBMAIL_BREAK_STALE_RUNTIME_LOCK: breakStale ? "YES" : ""
     },
-    stdio: ["ignore", "pipe", "pipe"]
+    stdio: ["ipc", "pipe", "pipe"]
   });
+}
+
+function requestShutdown(child) {
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  if (child.connected) child.send("shutdown");
+  else child.kill("SIGTERM");
 }
 
 function captureOutput(child) {
@@ -85,8 +91,8 @@ test("runtime lock is exclusive, rejects live-lock override, and requires an ove
   let staleOwner;
   t.after(async () => {
     for (const child of [first, staleOwner]) {
-      if (child?.exitCode === null) child.kill("SIGTERM");
-      if (child?.exitCode === null) await once(child, "exit");
+      if (child && child.exitCode === null && child.signalCode === null) requestShutdown(child);
+      if (child && child.exitCode === null && child.signalCode === null) await once(child, "exit");
     }
     await fs.rm(tempDir, { recursive: true, force: true });
   });
@@ -110,7 +116,7 @@ test("runtime lock is exclusive, rejects live-lock override, and requires an ove
   assert.equal(JSON.parse(await fs.readFile(lockPath, "utf8")).ownerToken, firstLock.ownerToken);
   assert.equal((await fetch(`http://127.0.0.1:${firstPort}/health`)).status, 200);
 
-  first.kill("SIGTERM");
+  requestShutdown(first);
   assert.equal(await waitForExit(first), 0, firstOutput());
   await assert.rejects(fs.access(lockPath), { code: "ENOENT" });
 
@@ -143,7 +149,7 @@ test("runtime lock is exclusive, rejects live-lock override, and requires an ove
 
   const foreignOwner = { ...replacementLock, ownerToken: "f".repeat(64) };
   await fs.writeFile(lockPath, `${JSON.stringify(foreignOwner)}\n`, { mode: 0o600 });
-  staleOwner.kill("SIGTERM");
+  requestShutdown(staleOwner);
   assert.equal(await waitForExit(staleOwner), 0, staleOwnerOutput());
   assert.equal(JSON.parse(await fs.readFile(lockPath, "utf8")).ownerToken, foreignOwner.ownerToken);
   assert.match(staleOwnerOutput(), /lock ownership changed|owner 已变更/i);
@@ -159,7 +165,7 @@ test("runtime lock automatically recovers expired current and legacy leases", { 
   let replacement;
   t.after(async () => {
     for (const child of [first, replacement]) {
-      if (child?.exitCode === null && child.signalCode === null) child.kill("SIGTERM");
+      if (child && child.exitCode === null && child.signalCode === null) requestShutdown(child);
       if (child?.exitCode === null && child.signalCode === null) await once(child, "exit");
     }
     await fs.rm(tempDir, { recursive: true, force: true });
@@ -184,7 +190,7 @@ test("runtime lock automatically recovers expired current and legacy leases", { 
   assert.notEqual(replacementLock.ownerToken, firstLock.ownerToken);
   assert.match(replacementOutput(), /Archived a stale or manually overridden runtime lock/);
 
-  replacement.kill("SIGTERM");
+  requestShutdown(replacement);
   assert.equal(await waitForExit(replacement), 0, replacementOutput());
   replacement = undefined;
 

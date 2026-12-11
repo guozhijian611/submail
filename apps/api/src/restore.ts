@@ -44,7 +44,9 @@ function verifyDatabase(databasePath: string): void {
 }
 
 function syncFile(filePath: string): void {
-  const fd = fs.openSync(filePath, "r");
+  // A read-only handle cannot be fsynced on Windows (EPERM). Read-write is
+  // still only used to flush bytes that are already on disk.
+  const fd = fs.openSync(filePath, "r+");
   try {
     fs.fsyncSync(fd);
   } finally {
@@ -58,7 +60,7 @@ function syncDirectory(directoryPath: string): void {
     fs.fsyncSync(fd);
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
-    if (code !== "EINVAL" && code !== "ENOTSUP") throw error;
+    if (code !== "EINVAL" && code !== "ENOTSUP" && code !== "EPERM") throw error;
   } finally {
     fs.closeSync(fd);
   }

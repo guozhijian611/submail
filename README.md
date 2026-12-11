@@ -84,6 +84,23 @@ cd submail
 
 The setup script lets you choose SQLite, bundled MySQL, or external MySQL. It generates secrets, starts Redis and all services, builds the images, and waits for health checks.
 
+Submail has no published single-container image. API, MCP, and the web gateway are built from this repository, and Compose also starts Redis. For a copy-paste SQLite start, save a new master key in `.env` (mode `600`, never commit it) and build:
+
+```bash
+git clone https://github.com/guozhijian611/submail.git
+cd submail
+umask 077
+cp .env.example .env
+secret="$(openssl rand -hex 32)"
+tmp="$(mktemp)"
+awk -v secret="$secret" 'BEGIN { found = 0 } index($0, "SUBMAIL_SECRET=") == 1 { print "SUBMAIL_SECRET=" secret; found = 1; next } { print } END { if (!found) print "SUBMAIL_SECRET=" secret }' .env > "$tmp"
+mv "$tmp" .env
+chmod 600 .env
+docker compose up -d --build
+```
+
+That uses SQLite, the bundled Redis queue, and the gateway at `http://127.0.0.1:8080`. Keep the same `SUBMAIL_SECRET`. Changing it later cannot read data already encrypted with the old key. `./deploy.sh` remains the path that also offers bundled or external MySQL.
+
 The gateway binds to `127.0.0.1:8080` by default. Put Caddy, Nginx, Traefik, or a load balancer with HTTPS in front of it before exposing Submail to the internet.
 
 See the full [deployment and operations guide](docs/deployment.md) for first-admin setup, database modes, backup/restore, and upgrades.
@@ -101,6 +118,7 @@ npm run dev
 - Web UI: `http://localhost:5173`
 - API: `http://localhost:8787`
 - Local database: `apps/api/data/submail.sqlite`
+- Updates: Settings → Online upgrade checks the latest GitHub release of `guozhijian611/submail`. It reports the version and the upgrade steps. It does not change the server.
 - Queue: in-memory by default; set `SUBMAIL_QUEUE_DRIVER=redis` and `SUBMAIL_REDIS_URL` to test Redis
 
 `npm run secure:local` creates an `apps/api/.env` file with mode `600` and a dedicated master key. If an older local database still uses the development key, the script backs it up and re-encrypts stored mailbox and integration credentials without printing secrets.
