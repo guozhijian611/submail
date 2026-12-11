@@ -13,11 +13,11 @@
     "lint": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.13.0",
-    "zod": "^3.25.56"
+    "@modelcontextprotocol/sdk": "^1.32.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^24.0.4",
-    "tsx": "^4.20.3"
+    "tsx": "^4.23.1"
   }
 }

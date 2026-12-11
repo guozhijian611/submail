@@ -1,5 +1,21 @@
 # Submail 部署、MCP 与运维
 
+## 在线升级
+
+登录网页后，打开「设置 → 在线升级」。页面会请求 GitHub 仓库 `guozhijian611/submail` 的最新正式发布，并和当前程序版本对比。发现新版本时，收件页顶部会出现提示。
+
+这个检查不会登录 GitHub，也不会在服务器上执行命令。确认要升级时，先备份数据库和 `storage`，再在项目目录执行页面上给出的步骤，通常是：
+
+```bash
+git fetch --tags && git checkout vX.Y.Z
+./deploy.sh
+```
+
+可选环境变量：
+
+- `SUBMAIL_GITHUB_REPOSITORY`：默认 `guozhijian611/submail`，格式必须是 `owner/repo`。
+- `SUBMAIL_UPDATE_FEED_URL`：只给测试使用。正式环境留空，程序会访问 GitHub Releases API。
+
 ## 一键启动
 
 服务器需要 Docker Engine 和 `docker compose`。在项目根目录执行：
@@ -169,7 +185,9 @@ docker compose up -d
 
 恢复与 API 使用同一把原子排他运行锁；双 API 进程和在线恢复都会被拒绝。恢复流程会校验源库、保存一致的恢复前回滚副本、校验临时文件并原子替换主库；如果现库已经损坏，则原样保全 main/WAL/SHM 取证工件后继续从有效备份恢复。
 
-只有在人工确认 API/restore 进程已经异常退出后，才可设置 `SUBMAIL_BREAK_STALE_RUNTIME_LOCK=YES` 接管陈旧锁。系统即使看到该开关，也不会删除本机仍存活 PID 的锁；被接管的旧锁会保留为审计工件。
+API/restore 持锁期间每 10 秒刷新锁文件的租约心跳。有效新版锁连续 60 秒没有心跳且本机持锁 PID 不存活时，新进程会自动将它归档为 `.runtime-lock.stale-*` 后接管；不含租约字段的旧版锁使用 10 分钟的保守过期时间。因此 Docker kill、OOM 或宿主机重启留下的有效僵尸锁会自动恢复，而正在心跳的新版跨容器活锁不会被误删。
+
+只有在人工确认 API/restore 进程已经异常退出后，才可设置 `SUBMAIL_BREAK_STALE_RUNTIME_LOCK=YES` 接管内容无法校验或尚未过期的外部锁。系统即使看到该开关，也不会删除确认仍存活的本机 PID 锁；被接管的旧锁会保留为审计工件。
 
 本机源码模式可使用：
 

@@ -17,6 +17,9 @@ try {
   // Some mounted filesystems do not support POSIX modes.
 }
 
+const SQLITE_BUSY_TIMEOUT_MS = 8_000;
+const SQLITE_BUSY_ATTEMPTS = 6;
+
 function createKnex(): Knex {
   if (config.dbDriver === "sqlite") {
     return knexFactory({
@@ -26,11 +29,15 @@ function createKnex(): Knex {
       pool: {
         min: 1,
         max: 1,
+        acquireTimeoutMillis: 60_000,
         afterCreate(connection: { pragma: (sql: string) => unknown }, done: (error: Error | null, connection: unknown) => void) {
           try {
             connection.pragma("journal_mode = WAL");
             connection.pragma("foreign_keys = ON");
-            connection.pragma("busy_timeout = 5000");
+            connection.pragma(`busy_timeout = ${SQLITE_BUSY_TIMEOUT_MS}`);
+            // WAL plus NORMAL avoids a full fsync on every commit while still
+            // waiting out the other connection instead of failing immediately.
+            connection.pragma("synchronous = NORMAL");
             done(null, connection);
           } catch (error) {
             done(error as Error, connection);
@@ -60,6 +67,63 @@ function createKnex(): Knex {
 
 const knex = createKnex();
 const transactionStorage = new AsyncLocalStorage<Knex.Transaction>();
+const sqliteTurn = new AsyncLocalStorage<true>();
+let sqliteQueue: Promise<void> = Promise.resolve();
+
+// better-sqlite3 allows one writer. Knex still starts deferred transactions and
+// will time out when sync jobs, HTTP requests and a second process overlap.
+// Queue SQLite work in this process, take the write lock up front, and retry
+// SQLITE_BUSY left by backup or another handle.
+type SqliteTransaction = {
+  begin: (connection: unknown) => unknown;
+  query: (connection: unknown, sql: string) => unknown;
+};
+
+function useImmediateSqliteTransactions(database: Knex): void {
+  const client = database.client as unknown as {
+    transaction: (this: unknown, ...args: unknown[]) => SqliteTransaction;
+  };
+  const original = client.transaction;
+  client.transaction = function (this: unknown, ...args: unknown[]) {
+    const trx = original.apply(this, args);
+    trx.begin = function (this: SqliteTransaction, connection: unknown) {
+      return this.query(connection, "BEGIN IMMEDIATE;");
+    };
+    return trx;
+  };
+}
+
+if (config.dbDriver === "sqlite") useImmediateSqliteTransactions(knex);
+
+function enqueueSqlite<T>(operation: () => Promise<T>): Promise<T> {
+  if (config.dbDriver !== "sqlite" || sqliteTurn.getStore()) return operation();
+  const run = sqliteQueue.then(() => sqliteTurn.run(true, operation));
+  sqliteQueue = run.then(() => undefined, () => undefined);
+  return run;
+}
+
+function isSqliteBusy(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const candidate = error as { code?: unknown; message?: unknown; cause?: unknown };
+  if (candidate.code === "SQLITE_BUSY") return true;
+  if (typeof candidate.message === "string" && /SQLITE_BUSY|database is locked/i.test(candidate.message)) return true;
+  return isSqliteBusy(candidate.cause);
+}
+
+async function retrySqliteBusy<T>(operation: () => Promise<T>): Promise<T> {
+  if (config.dbDriver !== "sqlite" || transactionStorage.getStore()) return operation();
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= SQLITE_BUSY_ATTEMPTS; attempt += 1) {
+    try {
+      return await operation();
+    } catch (error) {
+      lastError = error;
+      if (!isSqliteBusy(error) || attempt === SQLITE_BUSY_ATTEMPTS) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 40 * attempt));
+    }
+  }
+  throw lastError;
+}
 
 function queryClient(): Knex | Knex.Transaction {
   return transactionStorage.getStore() ?? knex;
@@ -117,7 +181,10 @@ function runResultFromRaw(result: unknown): RunResult {
 async function raw(sql: string, args: unknown[]): Promise<unknown> {
   const normalizedSql = normalizeMysqlSql(normalizeNamedSql(sql));
   const bindings = normalizeBindings(args);
-  return bindings === undefined ? queryClient().raw(normalizedSql) : queryClient().raw(normalizedSql, bindings as never);
+  const execute = () => bindings === undefined
+    ? queryClient().raw(normalizedSql)
+    : queryClient().raw(normalizedSql, bindings as never);
+  return enqueueSqlite(() => retrySqliteBusy(execute));
 }
 
 export const db = {
@@ -138,24 +205,27 @@ export const db = {
   async transaction<T>(callback: () => Promise<T>): Promise<T> {
     const active = transactionStorage.getStore();
     if (active) return callback();
-    return knex.transaction((trx) => transactionStorage.run(trx, callback));
+    return enqueueSqlite(() => retrySqliteBusy(() => knex.transaction((trx) => transactionStorage.run(trx, callback))));
   },
   async healthCheck(): Promise<void> {
-    await knex.raw("SELECT 1");
+    await enqueueSqlite(() => retrySqliteBusy(() => knex.raw("SELECT 1")));
   },
   async checkpoint(): Promise<void> {
-    if (config.dbDriver === "sqlite") await knex.raw("PRAGMA wal_checkpoint(TRUNCATE)");
+    if (config.dbDriver !== "sqlite") return;
+    await enqueueSqlite(() => retrySqliteBusy(() => knex.raw("PRAGMA wal_checkpoint(TRUNCATE)")));
   },
   async backup(targetPath: string): Promise<void> {
     if (config.dbDriver !== "sqlite") {
       throw new Error("MySQL 备份请使用 mysqldump；内置 backup 命令仅支持 SQLite");
     }
-    const connection = await knex.client.acquireConnection() as { backup: (target: string) => Promise<void> };
-    try {
-      await connection.backup(targetPath);
-    } finally {
-      await knex.client.releaseConnection(connection);
-    }
+    await enqueueSqlite(() => retrySqliteBusy(async () => {
+      const connection = await knex.client.acquireConnection() as { backup: (target: string) => Promise<void> };
+      try {
+        await connection.backup(targetPath);
+      } finally {
+        await knex.client.releaseConnection(connection);
+      }
+    }));
   },
   async close(): Promise<void> {
     await knex.destroy();
