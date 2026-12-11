@@ -93,6 +93,15 @@ docker compose up -d --build
 
 这条命令使用 SQLite 和自带的 Redis 队列，网关是 `http://127.0.0.1:8080`。请留住同一个 `SUBMAIL_SECRET`。之后换掉它，就读不出已经用旧密钥加密的数据。需要内置或外部 MySQL 时，仍用 `./deploy.sh`。
 
+如需使用 GitHub Container Registry 上由 CI 构建的镜像，按上文配置 `.env`，然后执行：
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.images.yml pull
+docker compose -f docker-compose.yml -f docker-compose.images.yml up -d --no-build
+```
+
+如需固定三个应用镜像的版本，可在 `.env` 中把 `SUBMAIL_IMAGE_TAG` 设为已发布的 Git 提交 SHA。默认标签是 `latest`。如果软件包需要登录，请先用有读取权限的账号登录 `ghcr.io`。
+
 默认只在 `127.0.0.1:8080` 暴露同源网关。请在公网前配置 Caddy、Nginx、Traefik 或负载均衡的 HTTPS。
 
 完整说明见 [部署与运维文档](docs/deployment.md)。
