@@ -76,6 +76,23 @@ cd submail
 
 脚本会让你选择 SQLite、Compose 内置 MySQL 或外部 MySQL，随后生成随机密钥、启动 Redis 和全部服务、构建镜像并等待健康检查。
 
+仓库没有单独发布的单容器镜像。API、MCP 和网页网关都在本仓库里构建，Compose 同时拉起 Redis。要直接复制一条 SQLite 命令，先把新的主密钥写入 `.env`（权限 `600`，不要提交），再构建：
+
+```bash
+git clone https://github.com/guozhijian611/submail.git
+cd submail
+umask 077
+cp .env.example .env
+secret="$(openssl rand -hex 32)"
+tmp="$(mktemp)"
+awk -v secret="$secret" 'BEGIN { found = 0 } index($0, "SUBMAIL_SECRET=") == 1 { print "SUBMAIL_SECRET=" secret; found = 1; next } { print } END { if (!found) print "SUBMAIL_SECRET=" secret }' .env > "$tmp"
+mv "$tmp" .env
+chmod 600 .env
+docker compose up -d --build
+```
+
+这条命令使用 SQLite 和自带的 Redis 队列，网关是 `http://127.0.0.1:8080`。请留住同一个 `SUBMAIL_SECRET`。之后换掉它，就读不出已经用旧密钥加密的数据。需要内置或外部 MySQL 时，仍用 `./deploy.sh`。
+
 默认只在 `127.0.0.1:8080` 暴露同源网关。请在公网前配置 Caddy、Nginx、Traefik 或负载均衡的 HTTPS。
 
 完整说明见 [部署与运维文档](docs/deployment.md)。
