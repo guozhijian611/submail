@@ -1,0 +1,16 @@
+services:
+  api:
+    image: ghcr.io/guozhijian611/submail-api:${SUBMAIL_IMAGE_TAG:-latest}
+    build:
+      labels:
+        org.opencontainers.image.source: https://github.com/guozhijian611/submail
+  mcp:
+    image: ghcr.io/guozhijian611/submail-mcp:${SUBMAIL_IMAGE_TAG:-latest}
+    build:
+      labels:
+        org.opencontainers.image.source: https://github.com/guozhijian611/submail
+  web:
+    image: ghcr.io/guozhijian611/submail-web:${SUBMAIL_IMAGE_TAG:-latest}
+    build:
+      labels:
+        org.opencontainers.image.source: https://github.com/guozhijian611/submail

@@ -1,0 +1,60 @@
+name: Docker images
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: submail-docker-images
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      COMPOSE_FILE: docker-compose.yml:docker-compose.images.yml
+      SUBMAIL_IMAGE_TAG: ${{ github.sha }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Prepare temporary smoke-test configuration
+        run: |
+          secret="$(openssl rand -hex 32)"
+          echo "::add-mask::$secret"
+          echo "SUBMAIL_SECRET=$secret" >> "$GITHUB_ENV"
+
+      - name: Build application images
+        run: docker compose build api mcp web
+
+      - name: Check the SQLite stack starts
+        run: |
+          docker compose up -d --no-build --wait --wait-timeout 180
+          curl --fail --silent --show-error http://127.0.0.1:8080/health
+
+      - name: Stop smoke-test containers
+        if: always() && env.SUBMAIL_SECRET != ''
+        run: docker compose down --volumes
+
+      - name: Sign in to GitHub Container Registry
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+
+      - name: Publish commit and latest tags
+        run: |
+          docker compose push api mcp web
+          for service in api mcp web; do
+            image="ghcr.io/guozhijian611/submail-$service"
+            docker tag "$image:$SUBMAIL_IMAGE_TAG" "$image:latest"
+          done
+          SUBMAIL_IMAGE_TAG=latest docker compose push api mcp web
